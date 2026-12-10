@@ -51,8 +51,11 @@ public struct RenameSession: Sendable {
     public static func selection(_ urls: [URL]) throws -> [SelectedItem] {
         var paths = urls.map { $0.standardizedFileURL.path }
         if paths.count == 1, let path = paths.first {
-            let properties = try URL(fileURLWithPath: path).resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey])
-            if properties.isDirectory == true && properties.isSymbolicLink != true
+            let url = URL(fileURLWithPath: path)
+            let properties = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isRegularFileKey])
+            if url.pathExtension == "txt", properties.isRegularFile == true, properties.isSymbolicLink != true {
+                paths = try pathsListed(in: url)
+            } else if properties.isDirectory == true && properties.isSymbolicLink != true
                 && properties.isPackage != true {
                 paths += try FileManager.default.contentsOfDirectory(atPath: path).map { join(path, $0) }
             }
@@ -60,6 +63,17 @@ public struct RenameSession: Sendable {
         return try Set(paths).sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map {
             SelectedItem(path: $0, name: name(of: $0), identity: try FileIdentity.at($0))
         }
+    }
+
+    private static func pathsListed(in list: URL) throws -> [String] {
+        let text = try String(contentsOf: list, encoding: .utf8)
+        let contents = text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]
+        let lines = contents.split(whereSeparator: \.isNewline)
+        guard !lines.isEmpty else { throw RenameError.emptyPathList(list.path) }
+
+        // Resolve relative paths beside the list, independently of the Finder's working directory.
+        let directory = list.deletingLastPathComponent()
+        return lines.map { URL(fileURLWithPath: String($0), relativeTo: directory).standardizedFileURL.path }
     }
 
     public func history() throws -> RenameHistory? {

@@ -33,6 +33,7 @@ public struct RenamePlan: Sendable {
 }
 
 public enum RenameError: LocalizedError, Equatable {
+    case emptyPathList(String)
     case invalidName(String)
     case duplicateSource(String)
     case missingSource(String)
@@ -44,6 +45,8 @@ public enum RenameError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
+        case .emptyPathList(let path):
+            "The path list “\(path)” is empty."
         case .invalidName(let name):
             "“\(name)” is not a valid name."
         case .duplicateSource(let path):

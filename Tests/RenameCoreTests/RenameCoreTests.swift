@@ -14,6 +14,7 @@ struct RenameCoreTests {
             ("Rollback after a partial failure", suite.testRollbackRestoresCompletedWork),
             ("Undo with an occupied destination", suite.testUndoPreservesAnOccupiedDestination),
             ("Folder selection and nested renames", suite.testFolderSelectionAndActualNestedRename),
+            ("Path lists select and rename the listed items", suite.testTextFileSuppliesPaths),
             ("Renaming and restoring Git-tracked files", suite.testGitRenameAndUndoPreserveIndex),
         ]
         for (name, test) in cases {
@@ -228,20 +229,67 @@ struct RenameCoreTests {
         }
     }
 
+    func testTextFileSuppliesPaths() throws {
+        try withDirectory { root in
+            let photo = try item("Photo 2.jpg", text: "photo", at: root)
+            let notes = try item("Notes.txt", text: "notes", at: root)
+            let folder = root.appendingPathComponent("Drafts", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            _ = try item("child.txt", text: "child", at: folder)
+            let contents = "\u{FEFF}\r\n\(photo.path)\r\nNotes.txt\r\nDrafts\r\nPhoto 2.jpg\r\n"
+            let list = try item("batch.txt", text: contents, at: root)
+            let selected = try RenameSession.selection([list])
+            let droppedItems = try RenameSession.selection([photo, notes, folder])
+            try expectEqual(selected.map(\.path), droppedItems.map(\.path))
+            try expectEqual(Set(selected.map(\.name)), ["Photo 2.jpg", "Notes.txt", "Drafts"])
+
+            let lists = root.appendingPathComponent("Lists", isDirectory: true)
+            try FileManager.default.createDirectory(at: lists, withIntermediateDirectories: false)
+            let absolutePaths = [photo, notes, folder].map(\.path).joined(separator: "\n")
+            let separateList = try item("batch.txt", text: absolutePaths, at: lists)
+            try expectEqual(try RenameSession.selection([separateList]).map(\.path), droppedItems.map(\.path))
+
+            let document = EditableNames(items: selected)
+            let requests = try document.requests(from: document.text.replacingOccurrences(of: "Notes.txt", with: "Archive.txt"))
+            let session = RenameSession(directory: root.appendingPathComponent("state"))
+            let preview = try unwrap(session.previewRename(requests, selected: selected))
+            let renamed = root.appendingPathComponent("Archive.txt")
+            try expectEqual(preview.changes.map(\.target), [renamed.path])
+            try expectEqual(try session.apply(preview), 1)
+            try expectFalse(FileManager.default.fileExists(atPath: notes.path))
+            try expectEqual(try read(renamed), "notes")
+            try expectEqual(try read(list), contents)
+
+            let folderList = try item("folder.txt", text: "Drafts\n", at: root)
+            try expectEqual(try RenameSession.selection([folderList]).map(\.name), ["Drafts"])
+            let direct = try RenameSession.selection([list, photo])
+            try expectEqual(Set(direct.map(\.name)), ["batch.txt", "Photo 2.jpg"])
+            let empty = try item("empty.txt", text: "\r\n\n", at: root)
+            try expectError(try RenameSession.selection([empty])) {
+                try expectEqual($0 as? RenameError, .emptyPathList(empty.path))
+            }
+            let missing = root.appendingPathComponent("missing.jpg")
+            let invalid = try item("invalid.txt", text: "Photo 2.jpg\nmissing.jpg\n", at: root)
+            try expectError(try RenameSession.selection([invalid])) {
+                try expectEqual($0 as? RenameError, .missingSource(missing.path))
+            }
+        }
+    }
+
     func testGitRenameAndUndoPreserveIndex() throws {
         try withDirectory { root in
             try git(root, ["init", "--quiet"])
-            let source = try item("tracked.txt", text: "tracked", at: root)
-            try git(root, ["add", "tracked.txt"])
+            let source = try item("tracked.md", text: "tracked", at: root)
+            try git(root, ["add", "tracked.md"])
             let journal = root.appendingPathComponent(".git/state")
             let session = RenameSession(directory: journal)
             let preview = try unwrap(session.previewRename(
-                [Rename(source: source.path, name: "new.txt")], selected: RenameSession.selection([source])))
-            try git(root, ["ls-files", "--error-unmatch", "tracked.txt"])
+                [Rename(source: source.path, name: "new.md")], selected: RenameSession.selection([source])))
+            try git(root, ["ls-files", "--error-unmatch", "tracked.md"])
             try expectEqual(try session.apply(preview), 1)
-            try git(root, ["ls-files", "--error-unmatch", "new.txt"])
+            try git(root, ["ls-files", "--error-unmatch", "new.md"])
             _ = try session.undo(unwrap(session.history()))
-            try git(root, ["ls-files", "--error-unmatch", "tracked.txt"])
+            try git(root, ["ls-files", "--error-unmatch", "tracked.md"])
             try expectEqual(try read(source), "tracked")
         }
     }
