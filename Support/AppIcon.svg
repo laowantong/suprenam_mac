@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="1024" viewBox="-4 -4 200 200">
+  <title>Suprenam Mac</title>
+  <defs>
+    <linearGradient id="gold" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#ffe56b"/>
+      <stop offset="1" stop-color="#ffc525"/>
+    </linearGradient>
+    <linearGradient id="red" x1="96" x2="96" y1="16" y2="176" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f44447"/>
+      <stop offset="1" stop-color="#c61d31"/>
+    </linearGradient>
+    <filter id="shadow" x="-14" y="-14" width="220" height="220" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="2.5"/>
+      <feOffset dy="3"/>
+    </filter>
+    <path id="enclosure" d="M68.4314,98.4305 C68.4314,98.4305,48,112,48,112 C48,112,64,144,64,144 C64,144,94.3556,176,94.3556,176 C94.3556,176,128,144,128,144 C128,144,144,112,144,112 C144,112,123.594,98.2028,123.594,98.2028 C123.594,98.2028,160,80,160,80 C160,80,176,48,176,48 C176,48,96,16,96,16 C96,16,16,48,16,48 C16,48,32,80,32,80 C32,80,68.4314,98.4305,68.4314,98.4305 z"/>
+    <path id="upper-snake" d="M96,144 C96,144,96,112,96,112 C96,112,32,80,32,80 C32,80,16,48,16,48 C16,48,96,16,96,16 C96,16,176,48,176,48 C176,48,160,80,160,80 C160,80,123.893,98.0535,123.893,98.0535"/>
+    <path id="lower-snake" d="M96,48 C96,48,96,80,96,80 C96,80,144,112,144,112 C144,112,128,144,128,144 C128,144,94.3556,176,94.3556,176 C94.3556,176,64,144,64,144 C64,144,48,112,48,112 C48,112,67.8097,98.2787,67.8097,98.2787"/>
+  </defs>
+
+  <use xlink:href="#enclosure" fill="#132f63" opacity=".24" filter="url(#shadow)"/>
+  <use xlink:href="#enclosure" fill="url(#gold)"/>
+
+  <!-- Layer both outlines before painting the red so the strokes join cleanly. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#132f63" stroke-width="12">
+      <use xlink:href="#upper-snake"/>
+      <use xlink:href="#lower-snake"/>
+    </g>
+    <g stroke="url(#red)" stroke-width="8">
+      <use xlink:href="#upper-snake"/>
+      <use xlink:href="#lower-snake"/>
+    </g>
+  </g>
+
+  <g fill="#132f63">
+    <path d="M134,64 C137.314,64,140,66.6863,140,70 C140,73.3137,137.314,76,134,76 C130.686,76,128,73.3137,128,70 C128,66.6863,130.686,64,134,64 z"/>
+    <path d="M74,115.97 C77.3137,115.97,80,118.656,80,121.97 C80,125.284,77.3137,127.97,74,127.97 C70.6863,127.97,68,125.284,68,121.97 C68,118.656,70.6863,115.97,74,115.97 z"/>
+  </g>
+</svg>
