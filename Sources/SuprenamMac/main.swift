@@ -19,15 +19,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pending: [[URL]] = []
     private var panel: ReviewWindow?
 
+    // Grouping delay for open events. This is to avoid opening multiple windows when the user drags multiple files at once.
+    private var openDebounceTimer: Timer?
+    private let openDebounceDelay: TimeInterval = 0.25  // Increase this if the app is too eager to open multiple windows when dragging files.
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         ready = true
-        wantsUndo = pending.isEmpty
-        if pending.count > 1 {
-            // Finder can deliver one drop in multiple events during startup.
-            var seen = Set<URL>()
-            pending = [pending.flatMap { $0 }.filter { seen.insert($0).inserted }]
+        if pending.isEmpty {
+            wantsUndo = true
+            next()
+        } else {
+            // More open events from the same drop may still arrive.
+            scheduleFlush()
         }
-        next()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -39,8 +43,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ sender: NSApplication, openFiles filenames: [String]) {
         guard !filenames.isEmpty else { sender.reply(toOpenOrPrint: .failure); return }
         wantsUndo = false
-        pending.append(filenames.map { URL(fileURLWithPath: $0) })
+
+        let urls = filenames.map { URL(fileURLWithPath: $0).standardizedFileURL }
+        pending.append(urls)
+
         sender.reply(toOpenOrPrint: .success)
+
+        // Events arriving close together are grouped.
+        scheduleFlush()
+    }
+
+    private func scheduleFlush() {
+        openDebounceTimer?.invalidate()
+        openDebounceTimer = Timer.scheduledTimer(withTimeInterval: openDebounceDelay, repeats: false) { [weak self] _ in
+            // Run synchronously: hopping through a Task would let another event slip in between.
+            MainActor.assumeIsolated {
+                self?.flushPendingAndProceed()
+            }
+        }
+    }
+
+    private func flushPendingAndProceed() {
+        openDebounceTimer = nil
+        guard !pending.isEmpty else { return }
+
+        // Merge all accumulated batches and remove duplicates.
+        var seen = Set<URL>()
+        let merged = pending.flatMap { $0 }.filter { seen.insert($0).inserted }
+        pending = [merged]
+
         if !opening { panel?.closeUnconfirmedUndo() }
         next()
     }
@@ -71,7 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func next() {
-        guard ready, panel == nil, !opening, wantsUndo || !pending.isEmpty else { return }
+        guard ready, panel == nil, !opening, openDebounceTimer == nil,
+              wantsUndo || !pending.isEmpty else { return }
 
         let session = session
         if !pending.isEmpty {
@@ -123,7 +155,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             editingIn = nil
             switch result {
             case .success(.review(let mode)):
-                // A drop received while loading history takes precedence over the undo window.
                 if !pending.isEmpty, case .undo = mode {
                     next()
                     return
@@ -138,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if pending.isEmpty { chooseEditor() }
                 finished()
             case .success(.noChanges):
-                if pending.isEmpty { notice("No Changes", "No items were renamed.") }
+                if pending.isEmpty { notice("No Changes", "No items to rename.") }
                 finished()
             case .failure(let error):
                 notice("Rename Failed", error.localizedDescription)
@@ -151,8 +182,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let bundleURL = Bundle.main.bundleURL
         guard bundleURL.pathExtension == "app" else { return }
 
-        // Ask Launch Services to foreground this instance after the editor closes.
-        // The reopen handler raises the existing preview.
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         configuration.addsToRecentItems = false
